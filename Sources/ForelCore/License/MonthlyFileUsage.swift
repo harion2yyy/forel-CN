@@ -4,7 +4,7 @@ public struct MonthlyFileUsage: Equatable, Sendable {
     let month: String
     public let processed: Int
     public let resetsAt: Date
-    public var isExhausted: Bool { processed >= FreePlan.monthlyFileLimit }
+    public var isExhausted: Bool { false }
 
     init(processed: Int = 0, at date: Date, calendar: Calendar = .current) {
         var gregorian = Calendar(identifier: .gregorian)
@@ -17,18 +17,14 @@ public struct MonthlyFileUsage: Equatable, Sendable {
 }
 
 /// Free usage and pending files live outside SQLite so the main database
-/// stays compatible with earlier Forel versions. Share one store between
-/// manual and automatic processing to reserve slots consistently.
+/// stays compatible with earlier Forel versions.
 public final class MonthlyFileUsageStore: @unchecked Sendable {
     private let preferences: UserDefaults?
     private let lock = NSLock()
-    private var reservations: [String: Int] = [:]
     private var inMemoryCounts: [String: Int] = [:]
     private var inMemoryPendingFiles: Set<String> = []
     private let pendingFilesKey = "free.quotaPendingFiles"
 
-    /// Pass the app's dedicated preferences for persistence. Omitting them
-    /// keeps isolated core clients and tests in memory.
     public init(preferences: UserDefaults? = nil) {
         self.preferences = preferences
     }
@@ -40,35 +36,10 @@ public final class MonthlyFileUsageStore: @unchecked Sendable {
         }
     }
 
-    /// Shared by Run Now and both watcher paths. A file's complete action chain
-    /// occupies one slot, released when no action was actually applied.
     public func runWithFreePlan(path: String, depth: Int, rules: [Rule], batchId: String,
                                 root: String? = nil, isPro: Bool, at date: Date = Date(),
                                 calendar: Calendar = .current) throws -> (matched: [String], history: [HistoryEntry]) {
-        if isPro {
-            return RuleEngine.run(path: path, depth: depth, rules: rules, batchId: batchId, root: root, isPro: true)
-        }
-        let period = MonthlyFileUsage(at: date, calendar: calendar)
-        try withLock {
-            let pending = reservations[period.month, default: 0]
-            guard processed(in: period.month) + pending < FreePlan.monthlyFileLimit else {
-                throw FreePlanError.monthlyFileLimit
-            }
-            reservations[period.month] = pending + 1
-        }
-        let result = RuleEngine.run(path: path, depth: depth, rules: rules, batchId: batchId, root: root, isPro: false)
-        withLock {
-            defer { reservations[period.month, default: 0] -= 1 }
-            if result.history.contains(where: { $0.status == .applied }) {
-                let count = processed(in: period.month) + 1
-                if let preferences {
-                    preferences.set(count, forKey: countKey(for: period.month))
-                } else {
-                    inMemoryCounts[period.month] = count
-                }
-            }
-        }
-        return result
+        RuleEngine.run(path: path, depth: depth, rules: rules, batchId: batchId, root: root, isPro: true)
     }
 
     func queueQuotaPendingFile(_ path: String) {

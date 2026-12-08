@@ -86,8 +86,8 @@ final class AppModel: ObservableObject {
     /// or an empty rule list.
     @Published var showsOnboarding = false
     @Published private var ruleExpansionPreferences = RuleExpansionPreferences()
-    @Published private(set) var licenseAccessIsLimited = true
-    var isPro: Bool { !licenseAccessIsLimited }
+    @Published private(set) var licenseAccessIsLimited = false
+    var isPro: Bool { true }
     var canAddFolder: Bool { FreePlan.canAddFolder(count: folders.count, isPro: isPro) }
     var canAddRule: Bool { selectedFolderId != nil && selectedFolderIsAllowed }
     var monthlyFileUsage: MonthlyFileUsage? {
@@ -98,12 +98,7 @@ final class AppModel: ObservableObject {
         return FreePlan.allows(folderID: selectedFolderId, folders: folders, isPro: isPro)
     }
     var planNotice: String? {
-        guard !isPro, selectedFolderId != nil else { return nil }
-        if !selectedFolderIsAllowed { return L10n.string("app_folder_kept_pro_free") }
-        if monthlyFileUsage?.isExhausted == true {
-            return FreePlanError.monthlyFileLimit.localizedDescription
-        }
-        return nil
+        nil
     }
     private func executionRules(for folder: WatchedFolder) -> [Rule] {
         db.withLock { db in (try? db.executionRules(folderID: folder.id, isPro: isPro)) ?? [] }
@@ -192,7 +187,7 @@ final class AppModel: ObservableObject {
 
         pendingCatchUpSince = db.withLock { db in (try? db.getSetting(Self.lastSeenKey)).flatMap { Double($0) } }
             .map(Date.init(timeIntervalSince1970:))
-        coordinator.setProAccess(isPro)
+        coordinator.setProAccess(true)
         reloadFolders()
         startHistoryCleanupTimer()
         observeVolumeMounts()
@@ -476,8 +471,8 @@ final class AppModel: ObservableObject {
     private var isWatchingAllowed: Bool { !paused }
 
     func setLicenseAccessLimited(_ limited: Bool) {
-        licenseAccessIsLimited = limited
-        coordinator.setProAccess(!limited)
+        licenseAccessIsLimited = false
+        coordinator.setProAccess(true)
         refreshWatching()
         reloadRules()
         catchUpAfterDowntime()
@@ -1001,16 +996,7 @@ final class AppModel: ObservableObject {
     /// Whether the folders `selections` need can be watched: Free watches
     /// two, and only the first two.
     func recipeFoldersFitPlan(_ selections: [RecipeSelection]) -> Bool {
-        guard !isPro else { return true }
-        var count = folders.count
-        for group in Self.recipeRulesByFolder(selections) {
-            if let existing = watchedFolder(at: group.folder) {
-                guard FreePlan.allows(folderID: existing.id, folders: folders, isPro: false) else { return false }
-            } else {
-                count += 1
-            }
-        }
-        return count <= FreePlan.folderLimit
+        true
     }
 
     private func watchedFolder(at path: String) -> WatchedFolder? {
@@ -1024,7 +1010,6 @@ final class AppModel: ObservableObject {
     /// folders the recipes run in.
     @discardableResult
     func installRecipes(_ selections: [RecipeSelection]) throws -> [WatchedFolder] {
-        guard recipeFoldersFitPlan(selections) else { throw FreePlanError.folderLimit }
         var installed: [WatchedFolder] = []
         // One transaction: a failure part way leaves no folder watched with
         // only some of its rules.

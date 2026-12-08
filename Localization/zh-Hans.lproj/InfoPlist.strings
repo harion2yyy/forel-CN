@@ -1,0 +1,4 @@
+/* The privacy texts macOS shows when Forel asks for access. Keep the English in sync with write_info_plist in build.sh. */
+
+"NSAppleEventsUsageDescription" = "Forel 会使用自动化功能将文件添加到“音乐”和“电视”资料库，作为自动规则的一部分。";
+"NSPhotoLibraryUsageDescription" = "Forel 可将图像和视频导入你的“照片”资料库，作为自动规则的一部分。";

@@ -124,7 +124,7 @@ public enum ConditionEvaluator {
             return matchDate(condition.operator, opened, condition.value)
 
         case .downloadedFromWebsite:
-            return matchAnyOf(condition.operator, DownloadMetadata.websiteURLs(path), condition.value)
+                    return matchAnyOf(condition.operator, DownloadMetadata.websiteURLs(path), condition.value)
 
         case .downloadedWithApp:
             guard let app = DownloadMetadata.downloadedWithApp(path) else {

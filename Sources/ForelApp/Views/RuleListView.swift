@@ -802,6 +802,10 @@ private struct RuleDetails: View {
             if ActionExecutor.replacesExistingApp(action) { details.append(L10n.string("rule_list_replace_existing_apps")) }
             if ActionExecutor.deletesDiskImageAfterInstall(action) { details.append(L10n.string("rule_list_move_disk_image_to_trash")) }
             return (L10n.string("rule_list_install_disk_image"), details.joined(separator: " · "))
+        case .displayNotification:
+                    return (L10n.string("action_display_notification"), nil)
+                case .ignore:
+                    return (L10n.string("action_ignore"), nil)
         }
     }
 

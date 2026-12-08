@@ -170,12 +170,9 @@ public enum RuleEngine {
                     )
                 }
 
-                // A terminal action (move/trash/delete) takes the file out of
-                // this location — even if it didn't actually run (e.g. a
-                // skipped/blocked conflict), later actions in this rule and
-                // later rules in this pass were written assuming it had, so
-                // stop here regardless of whether it ran.
-                if result.isTerminal { break }
+                // A terminal action (move/trash/delete/ignore) normally stops
+                // later rules in this pass, unless `rule.continueMatching` is set.
+                if result.isTerminal && !rule.continueMatching { break }
 
                 // A non-terminal action (e.g. rename) can still change the
                 // file's path; follow it so the next rule in the chain sees
@@ -250,7 +247,7 @@ public enum RuleEngine {
                     )
                 }
 
-                if result.isTerminal { break }
+                if result.isTerminal && !rule.continueMatching { break }
 
                 if result.finalPath != currentPath {
                     if leftWatchedFolder(result.finalPath, root: root) { break }
@@ -268,7 +265,15 @@ public enum RuleEngine {
     }
 
     private static func conditionPreviews(_ rule: Rule, path: String, allowOCR: Bool) -> [ConditionPreview] {
-        rule.conditions.map { condition in
+        var previews = conditionPreviews(for: rule.conditions, path: path, allowOCR: allowOCR)
+        for group in rule.conditionGroups {
+            previews.append(contentsOf: groupConditionPreviews(group, path: path, allowOCR: allowOCR))
+        }
+        return previews
+    }
+
+    private static func conditionPreviews(for conditions: [Condition], path: String, allowOCR: Bool) -> [ConditionPreview] {
+        conditions.map { condition in
             // `contents` runs the extraction pipeline once and reports which
             // strategy was used, so the Dry Run can show what was actually read.
             if condition.kind == .contents {
@@ -314,15 +319,26 @@ public enum RuleEngine {
     /// every condition on purpose, to show each one's result in the Dry Run.
     static func ruleMatches(_ rule: Rule, path: String, depth: Int, allowOCR: Bool) -> Bool {
         guard ruleInScope(rule, depth: depth) else { return false }
-        if rule.conditions.isEmpty { return true }
+        if rule.conditions.isEmpty && rule.conditionGroups.isEmpty { return true }
 
-        let ordered = rule.conditions.sorted { evaluationCost($0.kind) < evaluationCost($1.kind) }
-        switch rule.conditionMatch {
-        case .all:
-            return ordered.allSatisfy { ConditionEvaluator.evaluate($0, path: path, allowOCR: allowOCR) }
-        case .any:
-            return ordered.contains { ConditionEvaluator.evaluate($0, path: path, allowOCR: allowOCR) }
+        var branchResults: [Bool] = []
+        if !rule.conditions.isEmpty {
+            let ordered = rule.conditions.sorted { evaluationCost($0.kind) < evaluationCost($1.kind) }
+            let topMatched: Bool
+            switch rule.conditionMatch {
+            case .all:
+                topMatched = ordered.allSatisfy { ConditionEvaluator.evaluate($0, path: path, allowOCR: allowOCR) }
+            case .any:
+                topMatched = ordered.contains { ConditionEvaluator.evaluate($0, path: path, allowOCR: allowOCR) }
+            }
+            branchResults.append(topMatched)
         }
+
+        for group in rule.conditionGroups {
+            branchResults.append(evaluateGroup(group, path: path, allowOCR: allowOCR))
+        }
+
+        return conditionResultsMatch(branchResults, rule.conditionMatch)
     }
 
     /// Relative cost of evaluating a condition, used only to order evaluation so
@@ -443,7 +459,7 @@ public enum RuleEngine {
                     // conflict-aware skips (already in destination, or
                     // explicitly configured to skip); everything else is
                     // skipped because it simply wouldn't change the file.
-                                        history.append(
+                    history.append(
                         HistoryEntry(
                             batchId: batchId,
                             ruleId: rule.id,
@@ -589,5 +605,48 @@ public enum RuleEngine {
     private static func shouldStopActionChain(after action: Action, plan: ActionPlan) -> Bool {
         guard plan.isTerminal else { return false }
         return action.kind != .moveToFolder || plan.status != .wouldRun
+    }
+
+    private static func scopedPath(for path: String, scope: ConditionScope) -> String {
+        switch scope {
+        case .currentItem:
+            return path
+        case .enclosingFolder:
+            let parent = (path as NSString).deletingLastPathComponent
+            return parent.isEmpty ? path : parent
+        }
+    }
+
+    private static func evaluateGroup(_ group: ConditionGroup, path: String, allowOCR: Bool) -> Bool {
+        let targetPath = scopedPath(for: path, scope: group.scope)
+        let orderedConditions = group.conditions.sorted { evaluationCost($0.kind) < evaluationCost($1.kind) }
+
+        var results: [Bool] = []
+        results.reserveCapacity(orderedConditions.count + group.groups.count)
+
+        for condition in orderedConditions {
+            let matched = ConditionEvaluator.evaluate(condition, path: targetPath, allowOCR: allowOCR)
+            results.append(matched)
+            if group.match == .all && !matched { return false }
+            if group.match == .any && matched { return true }
+        }
+
+        for childGroup in group.groups {
+            let matched = evaluateGroup(childGroup, path: targetPath, allowOCR: allowOCR)
+            results.append(matched)
+            if group.match == .all && !matched { return false }
+            if group.match == .any && matched { return true }
+        }
+
+        return conditionResultsMatch(results, group.match)
+    }
+
+    private static func groupConditionPreviews(_ group: ConditionGroup, path: String, allowOCR: Bool) -> [ConditionPreview] {
+        let targetPath = scopedPath(for: path, scope: group.scope)
+        var previews = conditionPreviews(for: group.conditions, path: targetPath, allowOCR: allowOCR)
+        for childGroup in group.groups {
+            previews.append(contentsOf: groupConditionPreviews(childGroup, path: targetPath, allowOCR: allowOCR))
+        }
+        return previews
     }
 }

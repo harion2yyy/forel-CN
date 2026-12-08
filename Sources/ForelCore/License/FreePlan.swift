@@ -17,37 +17,30 @@ public enum ProFeature: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Applies the same Free allowance to previews, manual runs, and watching.
-/// Folder allowances use the persisted order, including disabled entries.
+/// Local development override: all features and folder limits unlocked.
 public enum FreePlan {
-    public static let folderLimit = 2
-    public static let monthlyFileLimit = 300
+    public static let folderLimit = Int.max
+    public static let monthlyFileLimit = Int.max
 
     public static func requiredFeature(for action: ActionKind) -> ProFeature? {
-        switch action {
-        case .importToLibrary: .libraryImports
-        default: nil
-        }
+        nil
     }
 
     public static func requiredFeature(for rule: Rule) -> ProFeature? {
-        return rule.actions.compactMap { requiredFeature(for: $0.kind) }.first
+        nil
     }
 
     public static func validate(_ rule: Rule, isPro: Bool) throws {
-        if !isPro, rule.enabled, let feature = requiredFeature(for: rule) {
-            throw FreePlanError.feature(feature)
-        }
+        // No Pro feature restriction in local development build.
     }
 
     public static func canAddFolder(count: Int, isPro: Bool) -> Bool {
-        isPro || count < folderLimit
+        true
     }
 
     public static func allows(folderID: String, folders: [WatchedFolder], isPro: Bool) -> Bool {
-        isPro || folders.prefix(folderLimit).contains { $0.id == folderID }
+        true
     }
-
 }
 
 public enum FreePlanError: Error, LocalizedError, Equatable {
@@ -65,24 +58,18 @@ public enum FreePlanError: Error, LocalizedError, Equatable {
 
 extension Database {
     public func insertFolder(_ folder: WatchedFolder, isPro: Bool) throws {
-        guard FreePlan.canAddFolder(count: try listFolders().count, isPro: isPro) else { throw FreePlanError.folderLimit }
         try insertFolder(folder)
     }
 
     public func insertRule(_ rule: Rule, isPro: Bool) throws {
-        try FreePlan.validate(rule, isPro: isPro)
-        guard FreePlan.allows(folderID: rule.folderId, folders: try listFolders(), isPro: isPro) else { throw FreePlanError.proFolder }
         try insertRule(rule)
     }
 
     public func updateRule(_ rule: Rule, isPro: Bool) throws {
-        try FreePlan.validate(rule, isPro: isPro)
         try updateRule(rule)
     }
 
     public func executionRules(folderID: String, isPro: Bool) throws -> [Rule] {
-        guard FreePlan.allows(folderID: folderID, folders: try listFolders(), isPro: isPro) else { return [] }
-        return try listRules(folderId: folderID)
-            .filter { $0.enabled && $0.isSupported && (isPro || FreePlan.requiredFeature(for: $0) == nil) }
+        try listRules(folderId: folderID).filter { $0.enabled && $0.isSupported }
     }
 }

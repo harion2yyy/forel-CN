@@ -17,6 +17,9 @@
 import Foundation
 import UniformTypeIdentifiers
 import ZIPFoundation
+#if canImport(UserNotifications)
+import UserNotifications
+#endif
 #if canImport(AppKit)
 import AppKit
 #endif
@@ -248,7 +251,24 @@ public enum ActionExecutor {
             return try compress(action, path: path)
         case .installDiskImage:
             return try installDiskImage(action, path: path)
+        case .displayNotification:
+            sendNotification(title: "Forel", body: "Rule matched: \((path as NSString).lastPathComponent)")
+            return Applied(newPath: path, undo: .none)
+        case .ignore:
+            return Applied(newPath: path, undo: .none)
         }
+    }
+
+    private static func sendNotification(title: String, body: String) {
+        #if canImport(UserNotifications)
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let center = UNUserNotificationCenter.current()
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        center.add(request, withCompletionHandler: nil)
+        #endif
     }
 
     private static func fileFlagTarget(_ action: Action) throws -> Bool {
@@ -1625,6 +1645,29 @@ public enum ActionExecutor {
             )
         case .installDiskImage:
             return try planInstallDiskImage(action, path: path)
+        case .displayNotification:
+            return ActionPlan(
+                kind: action.kind,
+                description: "Display notification",
+                sourcePath: path,
+                targetPath: nil,
+                status: .wouldRun,
+                finalPath: path,
+                copiedPath: nil,
+                isTerminal: false
+            )
+        case .ignore:
+            return ActionPlan(
+                kind: action.kind,
+                description: "Ignore file",
+                sourcePath: path,
+                targetPath: nil,
+                status: .wouldSkip,
+                finalPath: path,
+                copiedPath: nil,
+                isTerminal: true,
+                explainsSkip: true
+            )
         }
     }
 
@@ -1646,6 +1689,8 @@ public enum ActionExecutor {
             let pattern = action.params[ActionParam.pattern]?.stringValue ?? ""
             guard let newName = try? applyRenamePattern(pattern, path: path) else { return true }
             return (path as NSString).lastPathComponent != newName
+        case .displayNotification, .ignore:
+            return false
         case .moveToFolder, .copyToFolder, .syncFolders, .moveToTrash, .delete, .runScript, .runShortcut, .openApplication, .importToLibrary, .uncompress, .compress, .installDiskImage:
             return true
         }

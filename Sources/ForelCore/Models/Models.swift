@@ -124,6 +124,35 @@ public struct Condition: Codable, Equatable, Sendable {
     }
 }
 
+//gemini代码
+public enum ConditionScope: String, CaseIterable, Codable, Equatable, Sendable {
+    case currentItem = "current_item"
+    case enclosingFolder = "enclosing_folder"
+}
+
+public struct ConditionGroup: Codable, Equatable, Identifiable, Sendable {
+    public var id: String
+    public var match: ConditionMatch
+    public var scope: ConditionScope
+    public var conditions: [Condition]
+    public var groups: [ConditionGroup]
+
+    public init(
+        id: String = UUID().uuidString,
+        match: ConditionMatch = .all,
+        scope: ConditionScope = .currentItem,
+        conditions: [Condition] = [],
+        groups: [ConditionGroup] = []
+    ) {
+        self.id = id
+        self.match = match
+        self.scope = scope
+        self.conditions = conditions
+        self.groups = groups
+    }
+}
+//gemini代码
+
 public enum ActionKind: String, Codable, Equatable, Sendable {
     case moveToFolder = "move_to_folder"
     case copyToFolder = "copy_to_folder"
@@ -143,6 +172,8 @@ public enum ActionKind: String, Codable, Equatable, Sendable {
     case compress
     case uncompress
     case installDiskImage = "install_disk_image"
+    case displayNotification = "display_notification"
+    case ignore
 
     public init(dbValue: String) {
         self = ActionKind(rawValue: dbValue) ?? .moveToFolder
@@ -198,6 +229,7 @@ public struct Rule: Codable, Equatable, Sendable {
     /// nil = all subfolders (unlimited), 0 = current folder only, N = N levels deep.
     public var recursionDepth: Int64?
     public var conditions: [Condition]
+
     public var actions: [Action]
     public var priority: Int64
     public var createdAt: String
@@ -207,6 +239,11 @@ public struct Rule: Codable, Equatable, Sendable {
     public var unsupportedParts: [String] = []
 
     public var isSupported: Bool { unsupportedParts.isEmpty }
+
+    //gemini代码始
+    public var conditionGroups: [ConditionGroup] = []
+    //gemini代码终
+    public var continueMatching: Bool = false
 
     public init(
         id: String = UUID().uuidString,
@@ -218,7 +255,10 @@ public struct Rule: Codable, Equatable, Sendable {
         conditions: [Condition] = [],
         actions: [Action] = [],
         priority: Int64 = 0,
-        createdAt: String = ISO8601DateFormatter.forelUTC.string(from: Date())
+        createdAt: String = ISO8601DateFormatter.forelUTC.string(from: Date()),
+        //gemini代码始
+        conditionGroups: [ConditionGroup] = []
+        //gemini代码终
     ) {
         self.id = id
         self.folderId = folderId
@@ -230,6 +270,9 @@ public struct Rule: Codable, Equatable, Sendable {
         self.actions = actions
         self.priority = priority
         self.createdAt = createdAt
+        //gemini代码始
+        self.conditionGroups = conditionGroups
+        //gemini代码终
     }
 }
 
@@ -317,5 +360,6 @@ public struct RuleRunStats: Codable, Equatable, Sendable, Identifiable {
         self.ruleName = ruleName
         self.successCount = successCount
         self.failedCount = failedCount
+
     }
 }

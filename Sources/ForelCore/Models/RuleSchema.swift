@@ -312,6 +312,12 @@ public extension ActionKind {
         case .compress: return L10n.string("action_compress")
         case .uncompress: return L10n.string("action_uncompress")
         case .installDiskImage: return L10n.string("action_install_disk_image")
+        case .displayNotification:
+            let localized = L10n.string("action_display_notification")
+            return localized == "action_display_notification" ? "Display Notification" : localized
+        case .ignore:
+            let localized = L10n.string("action_ignore")
+            return localized == "action_ignore" ? "Ignore" : localized
         }
     }
 
@@ -334,6 +340,8 @@ public extension ActionKind {
         case .compress: return "archivebox"
         case .uncompress: return "doc.zipper"
         case .installDiskImage: return "externaldrive.badge.plus"
+        case .displayNotification: return "bell"
+        case .ignore: return "hand.raised.slash"
         }
     }
 
@@ -345,13 +353,13 @@ public extension ActionKind {
         switch self {
         case .moveToFolder, .copyToFolder, .syncFolders, .runShortcut, .openApplication, .rename, .importToLibrary, .uncompress, .compress, .installDiskImage:
             return true
-        case .addTag, .removeTag, .setColorLabel, .toggleLock, .toggleExtension, .runScript, .moveToTrash, .delete:
+        case .addTag, .removeTag, .setColorLabel, .toggleLock, .toggleExtension, .runScript, .moveToTrash, .delete, .displayNotification, .ignore:
             return false
         }
     }
 
     /// Parameters this action reads from its `params` JSON. Empty for actions
-    /// that take none (trash/delete).
+    /// that take none (trash/delete/displayNotification/ignore).
     var params: [ActionParamSpec] {
         switch self {
         case .moveToFolder, .copyToFolder, .syncFolders:
@@ -382,7 +390,7 @@ public extension ActionKind {
             return [ActionParamSpec(key: ActionParam.destination, kind: .folderPath),
                     ActionParamSpec(key: ActionParam.deleteDiskImageAfterInstall, kind: .boolean),
                     ActionParamSpec(key: ActionParam.replaceExistingApp, kind: .boolean)]
-        case .moveToTrash, .delete, .uncompress:
+        case .moveToTrash, .delete, .uncompress, .displayNotification, .ignore:
             return []
         }
     }
@@ -432,8 +440,8 @@ public enum RuleSchema {
         ActionKindGroup(title: nil, kinds: [.moveToFolder, .copyToFolder, .syncFolders, .rename, .compress, .uncompress]),
         ActionKindGroup(title: L10n.string("tags"), kinds: [.addTag, .removeTag, .setColorLabel]),
         ActionKindGroup(title: L10n.string("action_section_finder"), kinds: [.toggleLock, .toggleExtension]),
-        ActionKindGroup(title: L10n.string("action_section_automation"), kinds: [.runScript, .runShortcut, .openApplication, .installDiskImage]),
-        ActionKindGroup(title: L10n.string("action_section_disposal"), kinds: [.moveToTrash, .delete]),
+        ActionKindGroup(title: L10n.string("action_section_automation"), kinds: [.runScript, .runShortcut, .openApplication, .installDiskImage, .displayNotification]),
+        ActionKindGroup(title: L10n.string("action_section_disposal"), kinds: [.moveToTrash, .delete, .ignore]),
         ActionKindGroup(title: L10n.string("action_section_library"), kinds: [.importToLibrary]),
     ]
 

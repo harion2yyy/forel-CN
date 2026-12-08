@@ -126,6 +126,11 @@ struct RuleEditorView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
+
+                    Toggle(L10n.string("rule_editor_continue_matching_rules"), isOn: $rule.continueMatching)
+                        .toggleStyle(.switch)
+                        .font(.system(size: 12))
+                        .foregroundStyle(ForelTheme.primaryText)
                 }
                 .padding(18)
             }
@@ -133,6 +138,14 @@ struct RuleEditorView: View {
             HStack {
                 SectionLabel(title: L10n.string("rule_editor_conditions"))
                 Spacer()
+                Button {
+                    rule.conditionGroups.append(ConditionGroup(match: .all, scope: .currentItem))
+                } label: {
+                    Label(L10n.string("rule_editor_add_group"), systemImage: "folder.badge.plus")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(SecondaryButtonStyle())
+
                 Button {
                     rule.conditions.append(Condition(ruleId: rule.id, kind: .name, operator: .contains, value: ""))
                 } label: {
@@ -142,13 +155,21 @@ struct RuleEditorView: View {
             }
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    if rule.conditions.isEmpty {
+                    if rule.conditions.isEmpty && rule.conditionGroups.isEmpty {
                         placeholder(L10n.string("rule_editor_conditions_rule_matches_every"))
                     }
                     ForEach($rule.conditions, id: \.id) { $condition in
                         ConditionRow(condition: $condition, onRequestUpgrade: { upgradeContext = .feature($0) }) {
                             rule.conditions.removeAll { $0.id == condition.id }
                         }
+                    }
+                    ForEach($rule.conditionGroups) { $group in
+                        ConditionGroupCard(
+                            group: $group,
+                            ruleId: rule.id,
+                            onRequestUpgrade: { upgradeContext = .feature($0) },
+                            onDelete: { rule.conditionGroups.removeAll { $0.id == group.id } }
+                        )
                     }
                 }
                 .padding(18)
@@ -556,6 +577,81 @@ private struct ScopeEditor: View {
     private var scopeSummary: String {
         guard let depth else { return L10n.string("rule_editor_all_subfolder_levels") }
         return L10n.plural("rule_editor_subfolder_levels", Int(max(1, depth)))
+    }
+}
+
+private struct ConditionGroupCard: View {
+    @Binding var group: ConditionGroup
+    let ruleId: String
+    let onRequestUpgrade: (ProFeature) -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(L10n.string("rule_editor_group_if"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(ForelTheme.secondaryText)
+
+                Picker("", selection: $group.match) {
+                    Text(L10n.string("rule_editor_group_all")).tag(ConditionMatch.all)
+                    Text(L10n.string("rule_editor_group_any")).tag(ConditionMatch.any)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 96)
+
+                Text(L10n.string("rule_editor_group_conditions_met_for"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(ForelTheme.secondaryText)
+
+                Picker("", selection: $group.scope) {
+                    Text(L10n.string("rule_editor_group_scope_current_item")).tag(ConditionScope.currentItem)
+                    Text(L10n.string("rule_editor_group_scope_enclosing_folder")).tag(ConditionScope.enclosingFolder)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+
+                Spacer()
+
+                Button {
+                    group.conditions.append(Condition(ruleId: ruleId, kind: .name, operator: .contains, value: ""))
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .buttonStyle(IconButtonStyle())
+
+                Button {
+                    group.groups.append(ConditionGroup(match: .all, scope: .currentItem))
+                } label: {
+                    Image(systemName: "folder.badge.plus")
+                }
+                .buttonStyle(IconButtonStyle())
+
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(IconButtonStyle(role: .destructive))
+            }
+
+            ForEach($group.conditions, id: \.id) { $condition in
+                ConditionRow(condition: $condition, onRequestUpgrade: onRequestUpgrade) {
+                    group.conditions.removeAll { $0.id == condition.id }
+                }
+            }
+
+            ForEach($group.groups) { $childGroup in
+                ConditionGroupCard(
+                    group: $childGroup,
+                    ruleId: ruleId,
+                    onRequestUpgrade: onRequestUpgrade,
+                    onDelete: { group.groups.removeAll { $0.id == childGroup.id } }
+                )
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(ForelTheme.surface.opacity(0.65)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(ForelTheme.surfaceBorder))
     }
 }
 
@@ -1227,6 +1323,16 @@ private struct ActionRow: View {
                 .frame(minHeight: 32, alignment: .center)
         case .compress:
             ArchiveNameEditor(pattern: paramBinding(ActionParam.archiveName))
+        case .displayNotification:
+            Text(L10n.string("rule_editor_action_notification_help"))
+                .font(.system(size: 11))
+                .foregroundStyle(ForelTheme.secondaryText)
+                .frame(minHeight: 32, alignment: .center)
+        case .ignore:
+            Text(L10n.string("rule_editor_action_ignore_help"))
+                .font(.system(size: 11))
+                .foregroundStyle(ForelTheme.secondaryText)
+                .frame(minHeight: 32, alignment: .center)
         case .moveToTrash, .delete:
             Text(L10n.string("rule_editor_no_parameters"))
                 .font(.system(size: 11))

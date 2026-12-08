@@ -859,3 +859,15 @@
 "onboarding_done_watching" = "Forel kümmert sich darum";
 "onboarding_done_message" = "Neue Dateien werden aufgeräumt, sobald sie ankommen. Vorhandene Dateien bleiben, wo sie sind: Räume sie jederzeit mit „Jetzt ausführen“ auf. Deine Regeln sind in der Seitenleiste.";
 "onboarding_done" = "Fertig";
+"action_display_notification" = "Display Notification";
+"action_ignore" = "Ignore";
+"rule_editor_continue_matching_rules" = "Continue matching rules";
+"rule_editor_add_group" = "Group";
+"rule_editor_group_if" = "If";
+"rule_editor_group_all" = "all";
+"rule_editor_group_any" = "any";
+"rule_editor_group_conditions_met_for" = "of the following conditions are met for";
+"rule_editor_group_scope_current_item" = "the current file or folder";
+"rule_editor_group_scope_enclosing_folder" = "the enclosing folder";
+"rule_editor_action_notification_help" = "Sends a macOS notification when matched";
+"rule_editor_action_ignore_help" = "Skips further actions for this file";

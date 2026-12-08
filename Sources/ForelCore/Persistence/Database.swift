@@ -33,6 +33,8 @@ extension ISO8601DateFormatter {
 public final class Database: @unchecked Sendable {
     public static let currentSchemaVersion: Int64 = 8
 
+    private static let conditionGroupsSettingPrefix = "rule_condition_groups_"
+
     private let handle: OpaquePointer
     private let lock = NSLock()
     /// How many `transaction` calls are open, under the lock.
@@ -209,6 +211,12 @@ public final class Database: @unchecked Sendable {
         )
         stmt.bind(1, key)
         stmt.bind(2, value)
+        try stmt.runToCompletion()
+    }
+
+    private func deleteSetting(_ key: String) throws {
+        let stmt = try statement("DELETE FROM app_settings WHERE key = ?1")
+        stmt.bind(1, key)
         try stmt.runToCompletion()
     }
 
@@ -513,6 +521,7 @@ public final class Database: @unchecked Sendable {
         for index in rules.indices {
             var unsupported: [String] = []
             rules[index].conditions = try listConditions(ruleId: rules[index].id, unsupported: &unsupported)
+            rules[index].conditionGroups = try loadConditionGroups(for: rules[index].id)
             rules[index].actions = try listActions(ruleId: rules[index].id, unsupported: &unsupported)
             rules[index].unsupportedParts = unsupported
         }
@@ -558,6 +567,7 @@ public final class Database: @unchecked Sendable {
         try stmt.runToCompletion()
 
         for condition in rule.conditions { try insertCondition(condition) }
+        try saveConditionGroups(rule.conditionGroups, for: rule.id)
         for action in rule.actions { try insertAction(action) }
     }
 
@@ -580,10 +590,14 @@ public final class Database: @unchecked Sendable {
                 guard source.isSupported else { throw UnsupportedRuleError() }
                 try FreePlan.validate(source, isPro: isPro)
                 var copy = Rule(
-                    folderId: toFolderID, name: source.name, enabled: source.enabled,
-                    conditionMatch: source.conditionMatch, recursionDepth: source.recursionDepth,
-                    priority: try nextRulePriority(folderId: toFolderID)
-                )
+                                    folderId: toFolderID, name: source.name, enabled: source.enabled,
+                                    conditionMatch: source.conditionMatch, recursionDepth: source.recursionDepth,
+                                    conditions: source.conditions.map {
+                                        Condition(ruleId: copyIdPlaceholder(), kind: $0.kind, operator: $0.operator, value: $0.value)
+                                    },
+                                    priority: try nextRulePriority(folderId: toFolderID),
+                                    conditionGroups: source.conditionGroups
+                                )
                 copy.conditions = source.conditions.map {
                     Condition(ruleId: copy.id, kind: $0.kind, operator: $0.operator, value: $0.value)
                 }
@@ -596,6 +610,8 @@ public final class Database: @unchecked Sendable {
         }
         return copies
     }
+
+    private func copyIdPlaceholder() -> String { UUID().uuidString }
 
     public func updateRule(_ rule: Rule) throws {
         // Checked against what is stored: saving would replace what a newer
@@ -625,8 +641,29 @@ public final class Database: @unchecked Sendable {
             try deleteActions.runToCompletion()
 
             for condition in rule.conditions { try insertCondition(condition) }
+            try saveConditionGroups(rule.conditionGroups, for: rule.id)
             for action in rule.actions { try insertAction(action) }
         }
+    }
+
+    private func saveConditionGroups(_ groups: [ConditionGroup], for ruleId: String) throws {
+        let key = Self.conditionGroupsSettingPrefix + ruleId
+        if groups.isEmpty {
+            try deleteSetting(key)
+            return
+        }
+        let data = try JSONEncoder().encode(groups)
+        let json = String(decoding: data, as: UTF8.self)
+        try setSetting(key, json)
+    }
+
+    private func loadConditionGroups(for ruleId: String) throws -> [ConditionGroup] {
+        let key = Self.conditionGroupsSettingPrefix + ruleId
+        guard let json = try getSetting(key), !json.isEmpty,
+              let data = json.data(using: .utf8) else {
+            return []
+        }
+        return (try? JSONDecoder().decode([ConditionGroup].self, from: data)) ?? []
     }
 
     public func deleteRule(_ id: String) throws {
@@ -810,3 +847,4 @@ public final class Database: @unchecked Sendable {
         try stmt.runToCompletion()
     }
 }
+

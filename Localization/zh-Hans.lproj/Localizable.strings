@@ -862,7 +862,8 @@
 "action_display_notification" = "显示通知";
 "action_ignore" = "忽略";
 "rule_editor_continue_matching_rules" = "继续匹配后续规则";
-"rule_editor_add_group" = "条件组";
+"rule_editor_add_group" = "添加条件组";
+"rule_editor_add_condition" = "添加条件";
 "rule_editor_group_if" = "如果";
 "rule_editor_group_all" = "满足全部";
 "rule_editor_group_any" = "满足任一";

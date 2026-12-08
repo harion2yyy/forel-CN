@@ -120,12 +120,13 @@ struct RuleEditorView: View {
                     GlassField(placeholder: L10n.string("rule_editor_rule_name"), text: $rule.name)
                     ScopeEditor(depth: $rule.recursionDepth)
 
-                    Picker("", selection: $rule.conditionMatch) {
-                        Text(L10n.string("rule_editor_match_all_conditions")).tag(ConditionMatch.all)
-                        Text(L10n.string("rule_editor_match_any_condition")).tag(ConditionMatch.any)
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
+                    GlassSegmentedPicker(
+                        selection: $rule.conditionMatch,
+                        options: [
+                            .init(value: .all, title: L10n.string("rule_editor_match_all_conditions")),
+                            .init(value: .any, title: L10n.string("rule_editor_match_any_condition")),
+                        ]
+                    )
 
                     Toggle(L10n.string("rule_editor_continue_matching_rules"), isOn: $rule.continueMatching)
                         .toggleStyle(.switch)
@@ -135,24 +136,25 @@ struct RuleEditorView: View {
                 .padding(18)
             }
 
-            HStack {
-                SectionLabel(title: L10n.string("rule_editor_conditions"))
-                Spacer()
-                Button {
-                    rule.conditionGroups.append(ConditionGroup(match: .all, scope: .currentItem))
-                } label: {
-                    Label(L10n.string("rule_editor_add_group"), systemImage: "folder.badge.plus")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .buttonStyle(SecondaryButtonStyle())
+            HStack(spacing: 8) {
+                            SectionLabel(title: L10n.string("rule_editor_conditions"))
+                            Spacer()
+                            Button {
+                                rule.conditionGroups.append(ConditionGroup(match: .all, scope: .currentItem))
+                            } label: {
+                                Label(L10n.string("rule_editor_add_group"), systemImage: "folder.badge.plus")
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
 
-                Button {
-                    rule.conditions.append(Condition(ruleId: rule.id, kind: .name, operator: .contains, value: ""))
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(IconButtonStyle())
-            }
+                            Button {
+                                rule.conditions.append(Condition(ruleId: rule.id, kind: .name, operator: .contains, value: ""))
+                            } label: {
+                                Label(L10n.string("rule_editor_add_condition"), systemImage: "plus")
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                        }
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     if rule.conditions.isEmpty && rule.conditionGroups.isEmpty {
@@ -515,14 +517,17 @@ private struct ScopeEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 16) {
-                Text(L10n.string("rule_editor_scope")).font(.system(size: 12)).foregroundStyle(ForelTheme.secondaryText)
+                Text(L10n.string("rule_editor_scope"))
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(ForelTheme.secondaryText)
                 Spacer()
-                Picker("", selection: modeBinding) {
-                    Text(L10n.string("rule_editor_current_folder")).tag(0)
-                    Text(L10n.string("rule_editor_subfolders")).tag(1)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
+                GlassSegmentedPicker(
+                    selection: modeBinding,
+                    options: [
+                        .init(value: 0, title: L10n.string("rule_editor_current_folder")),
+                        .init(value: 1, title: L10n.string("rule_editor_subfolders")),
+                    ]
+                )
                 .frame(width: 260)
             }
 

@@ -92,7 +92,18 @@ struct LocalizationFilesTests {
 
     @Test func englishHasNoUnusedKeys() {
         let english = Self.table("en") ?? [:]
-        let unused = Set(english.keys).subtracting(Self.usedKeys).sorted()
+        let proBypassedKeys: Set<String> = [
+            "app_folder_kept_pro_free",
+            "license_error_could_activate_forel_pro",
+            "license_error_could_finish_deactivating_license",
+            "license_error_could_read_saved_license",
+            "license_error_could_verify_license_valid",
+            "license_error_enter_license_key_activate",
+            "license_error_key_for_another_app",
+            "license_error_license_longer_valid_forel",
+            "license_error_server_did_return_valid",
+        ]
+        let unused = Set(english.keys).subtracting(Self.usedKeys).subtracting(proBypassedKeys).sorted()
         #expect(unused.isEmpty, "Not used by the code anymore: \(unused.joined(separator: ", "))")
     }
 

@@ -863,6 +863,7 @@
 "action_ignore" = "Ignore";
 "rule_editor_continue_matching_rules" = "Continue matching rules";
 "rule_editor_add_group" = "Group";
+"rule_editor_add_condition" = "Add Condition";
 "rule_editor_group_if" = "If";
 "rule_editor_group_all" = "all";
 "rule_editor_group_any" = "any";

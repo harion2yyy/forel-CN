@@ -427,7 +427,7 @@ case "$command" in
       if git -C "$repo_root" describe --tags --exact-match >/dev/null 2>&1; then
         version="$(git -C "$repo_root" describe --tags --exact-match)"
       else
-        version="v1.0.1"
+        version="v1.0.2"
       fi
     fi
 

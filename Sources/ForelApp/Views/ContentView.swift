@@ -139,9 +139,14 @@ private struct SidebarToggle: View {
             withAnimation { visibility = isShown ? .detailOnly : .all }
         } label: {
             Image(systemName: "sidebar.left")
+                .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(ForelTheme.secondaryText)
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .padding(.leading, isShown ? 14 : 4)
+        .padding(.top, 2)
         .help(isShown ? L10n.string("window_hide_sidebar") : L10n.string("window_show_sidebar"))
         .accessibilityLabel(isShown ? L10n.string("window_hide_sidebar") : L10n.string("window_show_sidebar"))
     }

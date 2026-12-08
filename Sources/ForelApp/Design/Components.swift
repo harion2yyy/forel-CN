@@ -641,3 +641,52 @@ struct ColorLabelPicker: View {
         .help(name.isEmpty ? L10n.string("color_no_label") : FinderTags.displayName(forColor: name))
     }
 }
+
+
+/// Rounded glass segmented control matching Forel's surface cards and inputs.
+struct GlassSegmentedPicker<Value: Hashable>: View {
+    struct Option: Identifiable {
+        let value: Value
+        let title: String
+        var id: Value { value }
+    }
+
+    @Binding var selection: Value
+    let options: [Option]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options) { option in
+                let isSelected = selection == option.value
+                Button {
+                    selection = option.value
+                } label: {
+                    Text(option.title)
+                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? Color.white : ForelTheme.primaryText.opacity(0.82))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(isSelected ? ForelTheme.accent : Color.clear)
+                                .shadow(color: isSelected ? ForelTheme.accent.opacity(0.24) : .clear, radius: 3, y: 1)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(ForelTheme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(ForelTheme.surfaceBorder)
+        )
+        .animation(.snappy(duration: 0.18), value: selection)
+    }
+}

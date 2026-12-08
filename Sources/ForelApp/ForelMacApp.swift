@@ -1,19 +1,4 @@
-// Forel - A native macOS file-automation app
-// Copyright (C) 2026  Lab421
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
+// Sources/ForelApp/ForelMacApp.swift
 import SwiftUI
 import ForelCore
 
@@ -32,7 +17,7 @@ struct ForelMacApp: App {
     }
 
     var body: some Scene {
-        WindowGroup(L10n.string("forel")) {
+        Window(L10n.string("forel"), id: "main") {
             ContentView()
                 .environmentObject(model)
                 .environmentObject(updater)
@@ -48,7 +33,6 @@ struct ForelMacApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 900, height: 620)
         .commands {
-            // View > Show/Hide Sidebar (⌃⌘S), like every sidebar app.
             SidebarCommands()
             CommandGroup(after: .help) {
                 Button(L10n.string("onboarding_menu_welcome")) {
@@ -75,10 +59,6 @@ struct ForelMacApp: App {
             }
         }
 
-        // A real `Settings` scene (not an in-app route) so Settings behaves
-        // like every other macOS app: its own window, a "Settings…" item
-        // under the Forel menu, and the standard ⌘, shortcut, all wired up
-        // automatically by SwiftUI.
         Settings {
             SettingsView()
                 .environmentObject(model)

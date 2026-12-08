@@ -28,6 +28,7 @@ struct QuickPanelView: View {
     @EnvironmentObject var updater: UpdaterManager
     @EnvironmentObject var license: ForelLicenseManager
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     let onOpenMainWindow: () -> Void
     let onQuit: () -> Void
     var onOpenLicense: (() -> Void)?
@@ -100,9 +101,16 @@ struct QuickPanelView: View {
                 Divider().overlay(ForelTheme.divider)
 
                 HStack(spacing: 8) {
-                    QuickPanelFooterButton(title: L10n.string("quick_panel_open_forel"), systemImage: "arrow.up.forward.app", action: onOpenMainWindow)
-                    QuickPanelFooterButton(title: L10n.string("quit"), systemImage: "power", action: onQuit)
-                }
+                                    QuickPanelFooterButton(
+                                        title: L10n.string("quick_panel_open_forel"),
+                                        systemImage: "arrow.up.forward.app",
+                                        action: {
+                                            openWindow(id: "main")
+                                            onOpenMainWindow()
+                                        }
+                                    )
+                                    QuickPanelFooterButton(title: L10n.string("quit"), systemImage: "power", action: onQuit)
+                                }
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 12)

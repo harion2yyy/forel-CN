@@ -1,5 +1,5 @@
 // Common
-"forel" = "Forel";
+"forel" = "Forel-CN";
 "github_repository" = "GitHub 仓库";
 "watching" = "监控中";
 "watched_folders" = "监控文件夹";
@@ -44,14 +44,14 @@
 "paused_new_files_ignored" = "已暂停 — 新文件将被忽略";
 "watching_folders_rules_run" = "正在监控文件夹 — 自动运行规则";
 "quit" = "退出";
-"forel_pro" = "Forel Pro";
+"forel_pro" = "Forel-CN Pro";
 "forel_free" = "Forel 免费版";
 "permissions" = "权限";
 "and_more_one" = "%2$@ 以及另外 %1$@ 项";
 "and_more_other" = "%2$@ 以及另外 %1$@ 项";
 
 // Menus and windows
-"menu_about_forel" = "关于 Forel";
+"menu_about_forel" = "关于 Forel-CN";
 "menu_build" = "构建 %@";
 
 // About
@@ -647,7 +647,7 @@
 "quick_panel_folders" = "文件夹";
 "quick_panel_history" = "历史";
 "quick_panel_recent_activity" = "最近活动";
-"quick_panel_open_forel" = "打开 Forel";
+"quick_panel_open_forel" = "打开 Forel-CN";
 "quick_panel_free" = "免费版";
 "quick_panel_manage_your_pro_license" = "管理你的 Pro 许可证";
 "quick_panel_discover_forel_pro" = "了解 Forel Pro";

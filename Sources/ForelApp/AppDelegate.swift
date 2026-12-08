@@ -1,32 +1,11 @@
-// Forel - A native macOS file-automation app
-// Copyright (C) 2026  Lab421
-//
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
+// Sources/ForelApp/AppDelegate.swift
 import AppKit
 import Combine
 import ForelCore
 import Lab421Licensing
 
-/// Closing the window hides it instead of quitting; Forel keeps running in
-/// the menu bar. Quit is only available from the status item menu.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    /// Set by `ForelMacApp` as soon as the model and updater exist, so the
-    /// menu bar icon can be created at launch instead of waiting for the main
-    /// window's `onAppear`: macOS doesn't open that window when it starts
-    /// Forel as a login item, so `onAppear` only fires once the user opens it.
     static var launchContext: (model: AppModel, updater: UpdaterManager)?
 
     var statusBarController: StatusBarController?
@@ -47,39 +26,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     )
     let settingsNavigation = SettingsNavigation()
     private var subscriptions = Set<AnyCancellable>()
-    /// The window hosting `ContentView`, reported by `ForelMacApp` through
-    /// `mainWindowDidAttach`. Tracked explicitly rather than looked up in
-    /// `NSApp.windows`, which also holds the menu bar item's own window and
-    /// the Settings window, in no useful order.
-    private weak var mainWindow: NSWindow?
-    /// The main window was asked for before it existed (Forel started as a
-    /// login item); bring it forward as soon as SwiftUI has created it.
+    private var mainWindow: NSWindow?
     private var activatesMainWindowWhenAttached = false
     private var licenseApplied = false
+    private var windowCloseObserver: NSObjectProtocol?
 
-    /// `@NSApplicationDelegateAdaptor` requires a zero-argument initializer;
-    /// the app's model/updater are handed in afterward once SwiftUI has
-    /// constructed them, from `ForelMacApp`'s `onAppear` (or from
-    /// `launchContext` at launch, whichever comes first).
     func configure(model: AppModel, updater: UpdaterManager) {
         self.model = model
         self.updater = updater
-        model.applyDockIconPreference()
+        observeWindowClose()
         setUpStatusBar()
         showMainWindowOnFirstLaunch()
         applyLicense()
     }
 
-    /// Hands the license to the model once, at launch. Not tied to the main
-    /// window: started as a login item, Forel has none until the user opens
-    /// it, and a Pro license must not be treated as Free until then.
+    /// SwiftUI's `Window(..., id: "main")` replaces `window.delegate` with its
+    /// own coordinator, so `windowShouldClose` may never fire. Observing
+    /// `NSWindow.willCloseNotification` guarantees we catch every close button
+    /// click or ⌘W on the main window and switch cleanly to `.accessory`.
+    private func observeWindowClose() {
+        guard windowCloseObserver == nil else { return }
+        windowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let closingWindow = notification.object as? NSWindow else { return }
+            MainActor.assumeIsolated {
+                self?.handleWindowClosing(closingWindow)
+            }
+        }
+    }
+
+    private func handleWindowClosing(_ closingWindow: NSWindow) {
+        let isMain = (closingWindow === mainWindow)
+            || (closingWindow.identifier?.rawValue == "main")
+            || (closingWindow.minSize.width >= 900 && !(closingWindow is NSPanel))
+        guard isMain else { return }
+
+        // Switch to menu-bar-only mode once no other normal window (like Settings) is open.
+        DispatchQueue.main.async {
+            let hasOtherVisibleStandardWindow = NSApp.windows.contains { win in
+                win !== closingWindow
+                    && win.isVisible
+                    && !(win is NSPanel)
+                    && !String(describing: type(of: win)).contains("StatusBar")
+                    && !String(describing: type(of: win)).contains("Popover")
+                    && !String(describing: type(of: win)).contains("MenuBar")
+            }
+            if !hasOtherVisibleStandardWindow {
+                NSApp.deactivate()
+                NSApp.setActivationPolicy(.accessory)
+            }
+        }
+    }
+
     private func applyLicense() {
         guard !licenseApplied, let model else { return }
         licenseApplied = true
         model.setLicenseAccessLimited(!license.hasAccess)
-        // `dropFirst()` skips the state already accounted for above, so a
-        // fresh subscriber doesn't double-apply the state it was created
-        // with — matching the `hasAccess` snapshot immediately before this.
         license.$state
             .removeDuplicates()
             .dropFirst()
@@ -91,24 +96,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         license.start()
     }
 
-    /// Called whenever `ContentView` lands in a window — at launch, or later
-    /// when the window is first created by reopening a login-item launch.
     func mainWindowDidAttach(_ window: NSWindow) {
+        let isNewWindow = (mainWindow !== window)
         mainWindow = window
-        window.delegate = self
-        window.title = "Forel"
-        window.titleVisibility = .hidden
-        if activatesMainWindowWhenAttached {
+        if isNewWindow {
+            window.isReleasedWhenClosed = false
+            window.title = AppInfo.name
+            window.titleVisibility = .hidden
+        }
+        if activatesMainWindowWhenAttached || window.isVisible {
             activatesMainWindowWhenAttached = false
-            WindowActivation.activateSoon(window, showsDockIcon: model?.showDockIcon != false)
+            presentMainWindow(window)
         }
     }
 
-    /// A brand-new install otherwise only shows up as a menu bar icon
-    /// (LSUIElement apps don't reliably get focus/visibility on launch),
-    /// so a first-time user could easily miss that Forel is running at
-    /// all. Surface the main window once, on the rules home, with the
-    /// welcome sheet, so they land somewhere they can start right away.
+    private func presentMainWindow(_ window: NSWindow) {
+        let showsDock = model?.showDockIcon != false
+        if showsDock {
+            NSApp.setActivationPolicy(.regular)
+        }
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
+        DispatchQueue.main.async {
+            if showsDock {
+                NSApp.setActivationPolicy(.regular)
+            }
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        WindowActivation.activateSoon(window, showsDockIcon: showsDock)
+    }
+
     private func showMainWindowOnFirstLaunch() {
         guard let model else { return }
         guard (try? model.db.getSetting("has_launched_before")) == nil else { return }
@@ -119,10 +139,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         enableLaunchAtLoginByDefault()
     }
 
-    /// Opt-in by default on first install — a folder watcher that isn't
-    /// running after a reboot isn't doing its job. The Settings toggle
-    /// (and its own `launch_at_login` setting) stays the single source of
-    /// truth from here on; this only seeds it once.
     private func enableLaunchAtLoginByDefault() {
         guard let model else { return }
         try? model.db.setSetting("launch_at_login", "1")
@@ -139,34 +155,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             updater = context.updater
         }
 
-        // Running as a bare dev executable (no packaged .app/Info.plist) shows
-        // a generic Dock icon otherwise; set it explicitly from the bundled artwork.
         if let appIcon = AppIcons.appIcon {
             NSApp.applicationIconImage = appIcon
         }
 
-        // The status item doesn't exist yet, so the only window there can be
-        // at this point is the main one.
-        if mainWindow == nil, let window = NSApp.windows.first {
+        observeWindowClose()
+
+        if mainWindow == nil, let window = findSwiftUIMainWindow() {
             mainWindowDidAttach(window)
         }
-        model?.applyDockIconPreference()
         setUpStatusBar()
         applyLicense()
+    }
+
+    private func findSwiftUIMainWindow() -> NSWindow? {
+        NSApp.windows.first { window in
+            let className = String(describing: type(of: window))
+            guard !(window is NSPanel),
+                  !className.contains("StatusBar"),
+                  !className.contains("Popover"),
+                  !className.contains("MenuBar") else {
+                return false
+            }
+            if let id = window.identifier?.rawValue {
+                if id.contains("Settings") { return false }
+                if id == "main" || id.contains("main") || id.contains("AppWindow") {
+                    return true
+                }
+            }
+            return window.contentView != nil && window.minSize.width >= 900
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         model?.recordLastSeen()
     }
 
-    /// Opening Forel straight from the mounted installer disk image (before
-    /// dragging it to Applications) is the most common way a first launch
-    /// ends up somewhere macOS gates behind a permission prompt — `/Volumes`
-    /// is TCC-protected the same way Documents/Desktop/Downloads are, so
-    /// just starting up from there is enough to trigger it, regardless of
-    /// what Forel's own code does. It also breaks the self-updater, which
-    /// needs to write to wherever the app bundle lives. Catch it before any
-    /// of that runs and ask the user to move it first instead.
     private func warnAndQuitIfRunningFromDiskImage() -> Bool {
         guard Bundle.main.bundleURL.path.hasPrefix("/Volumes/") else { return false }
         let alert = NSAlert()
@@ -180,17 +204,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        guard !flag else { return true }
-        guard mainWindow != nil else {
-            // Returning true lets SwiftUI create the window it skipped at
-            // launch; `mainWindowDidAttach` then brings it forward.
-            activatesMainWindowWhenAttached = true
-            return true
+        if !flag {
+            openMainWindow()
         }
-        // The window exists but is hidden: show it ourselves, and return
-        // false so SwiftUI doesn't open a second one next to it.
-        openMainWindow()
-        return false
+        return true
     }
 
     private func setUpStatusBar() {
@@ -204,30 +221,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
     }
 
-    /// Selects the License tab and activates Forel before the quick panel
-    /// opens the Settings scene using SwiftUI's openSettings action.
     private func prepareLicenseSettings() {
         settingsNavigation.selectedCategory = .license
         NSApp.activate(ignoringOtherApps: true)
     }
 
     func openMainWindow() {
-        guard let mainWindow else {
-            // Started as a login item, Forel has no main window yet; reopening
-            // the app is what makes SwiftUI create it.
-            activatesMainWindowWhenAttached = true
-            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: NSWorkspace.OpenConfiguration())
+        let showsDock = model?.showDockIcon != false
+        if showsDock {
+            NSApp.setActivationPolicy(.regular)
+        }
+        if let targetWindow = mainWindow ?? findSwiftUIMainWindow() {
+            if mainWindow !== targetWindow {
+                mainWindow = targetWindow
+                targetWindow.isReleasedWhenClosed = false
+            }
+            activatesMainWindowWhenAttached = false
+            presentMainWindow(targetWindow)
             return
         }
-        WindowActivation.activateSoon(mainWindow, showsDockIcon: model?.showDockIcon != false)
+        activatesMainWindowWhenAttached = true
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
-    }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        sender.orderOut(nil)
-        return false
     }
 }

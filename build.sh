@@ -189,7 +189,7 @@ write_info_plist() {
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>Forel</string>
+  <string>Forel-CN</string>
   <key>CFBundleExecutable</key>
   <string>ForelApp</string>
   <key>CFBundleIdentifier</key>
@@ -197,7 +197,7 @@ write_info_plist() {
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>Forel</string>
+  <string>Forel-CN</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -427,7 +427,7 @@ case "$command" in
       if git -C "$repo_root" describe --tags --exact-match >/dev/null 2>&1; then
         version="$(git -C "$repo_root" describe --tags --exact-match)"
       else
-        version="v0.0.0-local"
+        version="v1.0.1"
       fi
     fi
 
@@ -501,27 +501,27 @@ case "$command" in
     fi
 
     mkdir -p "$dist_dir"
-    rm -rf "$dist_dir/Forel.app"
-    /usr/bin/ditto --noextattr --noqtn "$bundle_root" "$dist_dir/Forel.app"
+    rm -rf "$dist_dir/Forel-CN.app"
+    /usr/bin/ditto --noextattr --noqtn "$bundle_root" "$dist_dir/Forel-CN.app"
 
     rm -rf "$staging_root"
     mkdir -p "$staging_root"
-    /usr/bin/ditto --noextattr --noqtn "$bundle_root" "$staging_root/Forel.app"
+    /usr/bin/ditto --noextattr --noqtn "$bundle_root" "$staging_root/Forel-CN.app"
     if [[ "$sign_requested" == true ]]; then
-      codesign --verify --deep --strict --verbose=2 "$staging_root/Forel.app"
+      codesign --verify --deep --strict --verbose=2 "$staging_root/Forel-CN.app"
       if [[ "$notarize_requested" == true ]]; then
-        xcrun stapler validate "$staging_root/Forel.app"
+        xcrun stapler validate "$staging_root/Forel-CN.app"
       fi
     fi
     ln -s /Applications "$staging_root/Applications"
 
     if [[ "$arch" == "universal" ]]; then
-      dmg_path="$dist_dir/Forel-${version}.dmg"
+      dmg_path="$dist_dir/Forel-CN-${version}.dmg"
     else
-      dmg_path="$dist_dir/Forel-${version}-${dmg_suffix}.dmg"
+      dmg_path="$dist_dir/Forel-CN-${version}-${dmg_suffix}.dmg"
     fi
     hdiutil create \
-      -volname "Forel" \
+      -volname "Forel-CN" \
       -srcfolder "$staging_root" \
       -ov \
       -format UDZO \
